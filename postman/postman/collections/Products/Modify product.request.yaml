@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{site_url}}/products/1/"
+method: PATCH
+headers:
+  Authorization: Token {{token}}
+body:
+  type: json
+  content: "{\r\n    \"price\": \"6767.67\"\r\n}"
+order: 1000

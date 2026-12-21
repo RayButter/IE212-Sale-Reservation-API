@@ -1,0 +1,4 @@
+name: Admin
+values:
+  - key: token
+    value: ''

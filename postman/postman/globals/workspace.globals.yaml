@@ -1,0 +1,5 @@
+name: Globals
+values:
+  - key: site_url
+    value: ''
+    enabled: true
