@@ -42,24 +42,13 @@ class OrderCreateSerializer(serializers.Serializer):
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
-        fields = ["id", "product", "quantity", "unit_price"]
-        read_only_fields = fields
+        fields = "__all__"
 
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     class Meta:
         model = Order
-        fields = [
-            "id",
-            "status",
-            "items",
-            "original_amount",
-            "final_amount",
-            "discount_description",
-            "created_at",
-            "expires_at",
-        ]
-        read_only_fields = fields
+        fields = "__all__"
 
 class CouponSerializer(serializers.ModelSerializer):
     class Meta:

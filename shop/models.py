@@ -86,7 +86,7 @@ class Order(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
 
-    discount_description = models.CharField(max_length=255, blank=True, default="")
+    discount_description = models.TextField(blank=True, default="")
 
     original_amount = models.DecimalField(max_digits=12, decimal_places=3)
     final_amount = models.DecimalField(max_digits=12, decimal_places=3)
@@ -106,7 +106,7 @@ class Coupon(models.Model):
         PERCENTAGE = "PERCENTAGE", "Percentage"
         FIXED = "FIXED", "Fixed amount"
 
-    code = models.CharField(max_length=50, unique=True)
+    code = models.CharField(max_length=50)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="coupons")
 
     category = models.ForeignKey(Category, on_delete=models.CASCADE, null=True, blank=True, related_name="coupons")
@@ -114,11 +114,12 @@ class Coupon(models.Model):
 
     discount_type = models.CharField(max_length=10, choices=DiscountType.choices)
     discount_value = models.DecimalField(max_digits=12, decimal_places=3)
+    max_discount = models.DecimalField(max_digits=12, decimal_places=3)
 
     start_at = models.DateTimeField()
     end_at = models.DateTimeField()
 
-    usage_limit = models.PositiveIntegerField(null=True, blank=True)
+    usage_limit = models.PositiveIntegerField()
     used_count = models.PositiveIntegerField(default=0)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -144,10 +145,11 @@ class Coupon(models.Model):
                 name="coupon_valid_date_range",
             ),
             models.CheckConstraint(
-                condition=(
-                    Q(usage_limit__isnull=True)
-                    | Q(used_count__lte=F("usage_limit"))
-                ),
+                condition=Q(used_count__lte=F("usage_limit")),
                 name="coupon_usage_within_limit",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "code"],
+                name="unique_coupon_code_per_user",
             ),
         ]
