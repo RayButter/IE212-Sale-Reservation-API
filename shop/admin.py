@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Product, Category, Campaign, CampaignProduct, Order, OrderItem, Coupon
+from .models import Product, Category, Campaign, CampaignProduct, Order, OrderItem, Coupon, User
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
@@ -13,6 +13,7 @@ admin.site.register(Campaign)
 admin.site.register(CampaignProduct)
 admin.site.register(OrderItem)
 admin.site.register(Coupon)
+admin.site.register(User)
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):

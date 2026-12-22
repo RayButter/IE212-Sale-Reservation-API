@@ -31,8 +31,8 @@ router.register('users', views.UserViewSet, basename='user')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('users/register/', views.RegisterView.as_view(), name='register'),
+    path('users/login', views.LoginView.as_view(), name='login'),
     path("", include(router.urls)),
     path("api-auth/", include("rest_framework.urls", namespace="rest_framework")),
-    path('users/register/', views.RegisterView.as_view(), name='register'),
-    path('users/login', views.LoginView.as_view(), name='login')
 ]

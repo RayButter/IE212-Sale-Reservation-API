@@ -1,6 +1,20 @@
 from django.db import models
 from django.db.models import F, Q
-from django.contrib.auth.models import User
+from django.contrib.auth.models import AbstractUser
+from django.conf import settings
+
+class User(AbstractUser):
+    class Membership(models.TextChoices):
+        FREE = "FREE", "Free"
+        SILVER = "SILVER", "Silver"
+        GOLD = "GOLD", "Gold"
+        DIAMOND = "DIAMOND", "Diamond"
+
+    membership = models.CharField(
+        max_length=10,
+        choices=Membership.choices,
+        default=Membership.FREE,
+    )
 
 class Category(models.Model):
     name = models.CharField(max_length=100)
@@ -83,7 +97,7 @@ class Order(models.Model):
         CANCELLED = "CANCELLED", "Cancelled"
         EXPIRED = "EXPIRED", "Expired"
 
-    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="orders")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
 
     discount_description = models.TextField(blank=True, default="")
@@ -107,7 +121,7 @@ class Coupon(models.Model):
         FIXED = "FIXED", "Fixed amount"
 
     code = models.CharField(max_length=50)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="coupons")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coupons", null=True, blank=True)
 
     category = models.ForeignKey(Category, on_delete=models.CASCADE, null=True, blank=True, related_name="coupons")
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, null=True, blank=True, related_name="coupons")

@@ -2,11 +2,12 @@ from rest_framework import viewsets
 from rest_framework import permissions
 from rest_framework import generics
 from rest_framework import status
+from rest_framework import mixins
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
-from django.contrib.auth.models import User
+from shop.models import User
 
 from .models import (
     Product, 
@@ -61,12 +62,14 @@ class CampaignProductViewSet(viewsets.ModelViewSet):
 class UserViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAdminUser]
 
-class OrderViewSet(viewsets.ModelViewSet):
+class OrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
     permission_classes = [permissions.IsAuthenticated]
-
     def get_queryset(self):
+        if self.request.user.is_staff:
+            return Order.objects.all()
+
         return Order.objects.filter(user=self.request.user)
 
     def get_serializer_class(self):
@@ -102,6 +105,7 @@ class CouponViewSet(viewsets.ModelViewSet):
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
 class LoginView(ObtainAuthToken):
     def post(self, request, *args, **kwargs):
@@ -115,3 +119,4 @@ class LoginView(ObtainAuthToken):
             'user_id': user.pk,
             'email': user.email
         })
+        

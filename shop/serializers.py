@@ -1,5 +1,6 @@
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
-from django.contrib.auth.models import User
+from .models import User
 
 from .models import (
     Product,
@@ -23,7 +24,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
 class CampaignSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Product
+        model = Campaign
         fields = '__all__'
 
 class CampaignProductSerializer(serializers.ModelSerializer):
@@ -57,7 +58,7 @@ class CouponSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Campaign
+        model = User
         fields = ['id', 'username', 'email', 'first_name', 'last_name']
 
 class RegisterSerializer(serializers.ModelSerializer):
