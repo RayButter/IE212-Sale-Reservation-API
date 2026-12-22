@@ -1,0 +1,13 @@
+# Môi trường ảo: mỗi người tự tạo trên máy mình
+venv/
+.venv/
+
+# File Python sinh ra khi chạy
+__pycache__/
+*.py[cod]
+
+# Cấu hình riêng của từng máy
+.idea/
+.vscode/
+.impeccable/
+.env
