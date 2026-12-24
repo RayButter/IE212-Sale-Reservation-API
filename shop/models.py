@@ -55,12 +55,7 @@ class Campaign(models.Model):
 class CampaignProduct(models.Model):
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="campaign_products")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="campaign_product")
-
     sale_price = models.DecimalField(max_digits=12, decimal_places=3)
-
-    silver_bonus = models.DecimalField(max_digits=5, decimal_places=2, default=0)
-    gold_bonus = models.DecimalField(max_digits=5, decimal_places=2, default=0)
-    diamond_bonus = models.DecimalField(max_digits=5, decimal_places=2, default=0)
 
     def __str__(self):
         return f"{self.campaign.name} - {self.product.name}"
@@ -72,31 +67,6 @@ class CampaignProduct(models.Model):
                 name="unique_product_per_campaign"
             ),
         ]
-
-class Order(models.Model):
-    class Status(models.TextChoices):
-        PENDING = "PENDING", "Pending"
-        CONFIRMED = "CONFIRMED", "Confirmed"
-        CANCELLED = "CANCELLED", "Cancelled"
-        EXPIRED = "EXPIRED", "Expired"
-
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
-
-    discount_description = models.TextField(blank=True, default="")
-
-    original_amount = models.DecimalField(max_digits=12, decimal_places=3)
-    final_amount = models.DecimalField(max_digits=12, decimal_places=3)
-
-    created_at = models.DateTimeField(auto_now_add=True)
-    expires_at = models.DateTimeField(null=True, blank=True)
-
-class OrderItem(models.Model):
-    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
-    product = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True)
-
-    quantity = models.PositiveIntegerField()
-    unit_price = models.DecimalField(max_digits=12, decimal_places=3)
 
 class Coupon(models.Model):
     class DiscountType(models.TextChoices):
@@ -146,10 +116,43 @@ class Coupon(models.Model):
                 name="coupon_usage_within_limit",
             ),
             models.UniqueConstraint(
+                fields=["code"],
+                condition=Q(user__isnull=True),
+                name="unique_global_coupon_code",
+            ),
+            models.UniqueConstraint(
                 fields=["user", "code"],
-                name="unique_coupon_code_per_user",
+                condition=Q(user__isnull=False),
+                name="unique_user_coupon_code",
             ),
         ]
+
+
+class Order(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        CANCELLED = "CANCELLED", "Cancelled"
+        EXPIRED = "EXPIRED", "Expired"
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="orders")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+
+    coupon = models.ForeignKey(Coupon, on_delete=models.PROTECT, related_name="coupon", null=True, blank=True)
+    discount_description = models.TextField(blank=True, default="")
+
+    original_amount = models.DecimalField(max_digits=12, decimal_places=3)
+    final_amount = models.DecimalField(max_digits=12, decimal_places=3)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True)
+
+    quantity = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=12, decimal_places=3)
 
 class Payment(models.Model):
     class Status(models.TextChoices):

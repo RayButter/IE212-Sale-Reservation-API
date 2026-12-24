@@ -114,8 +114,7 @@ class ProductViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], url_path="reviews")
     def reviews(self, request, pk=None):
         product = self.get_object()
-
-        reviews = Review.objects.filter(product=product)
+        reviews = Review.objects.filter(order_item__product=product)
         serializer = ReviewSerializer(reviews, many=True)
 
         return Response(serializer.data)
@@ -137,8 +136,8 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["patch", "delete"], url_path=r"reviews/(?P<review_id>[0-9]+)")
     def manage_review(self, request, pk=None, review_id=None):
-        review = get_object_or_404(Review, pk=review_id)
         product = self.get_object()
+        review = get_object_or_404(Review, pk=review_id, order_item__product=product)
 
         if not request.user.is_staff and review.user_id != request.user.id:
             return Response(

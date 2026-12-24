@@ -98,10 +98,6 @@ def create_order(user, items, coupon=None):
         if coupon_obj.usage_limit == coupon_obj.used_count:
             raise ValidationError(f"Coupon {coupon} has no more usage left")
 
-        #todo: should be updated after payment? 
-        coupon_obj.used_count += 1
-        coupon_obj.save(update_fields=["used_count"])
-
         total_applied = 0
         for product_id, quantity in quantities.items():
             product = products[product_id]
@@ -135,6 +131,7 @@ def create_order(user, items, coupon=None):
         final_amount=final_amount,
         discount_description=discount_description,
         expires_at=now + timedelta(minutes=15),
+        coupon=coupon_obj
     )
 
     OrderItem.objects.bulk_create([
@@ -152,6 +149,8 @@ def create_order(user, items, coupon=None):
 @transaction.atomic
 def process_payment(order, result):
     expire_orders(order.user)
+    order.refresh_from_db()
+
     if order.status != Order.Status.PENDING:
         raise ValueError(f"This cannot be completed (Reason: Order is {order.status})")
 
@@ -165,8 +164,10 @@ def process_payment(order, result):
     )
 
     if result == "SUCCESS":
+        order.coupon.used_count += 1
         order.status = Order.Status.CONFIRMED
         order.save(update_fields=["status"])
+        order.coupon.save(update_fields=["used_count"])
 
     return payment
 
@@ -174,6 +175,7 @@ def process_payment(order, result):
 def cancel_order(order):
     order = Order.objects.select_for_update().get(pk=order.pk)
     expire_orders(order.user)
+    order.refresh_from_db()
 
     if order.status != Order.Status.PENDING:
         raise ValueError("Only pending orders can be cancelled.")
