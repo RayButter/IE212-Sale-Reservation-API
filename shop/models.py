@@ -4,17 +4,11 @@ from django.contrib.auth.models import AbstractUser
 from django.conf import settings
 
 class User(AbstractUser):
-    class Membership(models.TextChoices):
-        FREE = "FREE", "Free"
-        SILVER = "SILVER", "Silver"
-        GOLD = "GOLD", "Gold"
-        DIAMOND = "DIAMOND", "Diamond"
+    class Role(models.TextChoices):
+        CUSTOMER = "CUSTOMER", "Customer"
+        SELLER = "SELLER", "Seller"
 
-    membership = models.CharField(
-        max_length=10,
-        choices=Membership.choices,
-        default=Membership.FREE,
-    )
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.CUSTOMER)
 
 class Category(models.Model):
     name = models.CharField(max_length=100)
@@ -30,6 +24,7 @@ class Category(models.Model):
 class Product(models.Model):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
+    seller = models.ForeignKey(User, on_delete=models.PROTECT, related_name="products", null=True, blank=True)
     price = models.DecimalField(max_digits=12, decimal_places=3)
     stock = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -45,18 +40,6 @@ class Campaign(models.Model):
     start_at = models.DateTimeField()
     end_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
-
-    #pay to win
-    min_membership = models.CharField(
-        max_length=10,
-        choices=[
-            ("FREE", "Free"),
-            ("SILVER", "Silver"),
-            ("GOLD", "Gold"),
-            ("DIAMOND", "Diamond"),
-        ],
-        default="FREE"
-    )
 
     def __str__(self):
         return self.name
@@ -165,5 +148,55 @@ class Coupon(models.Model):
             models.UniqueConstraint(
                 fields=["user", "code"],
                 name="unique_coupon_code_per_user",
+            ),
+        ]
+
+class Payment(models.Model):
+    class Status(models.TextChoices):
+        SUCCEEDED = "SUCCEEDED", "Succeeded"
+        FAILED = "FAILED", "Failed"
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='payments')
+    provider = models.CharField(max_length=50)
+    amount = models.DecimalField(max_digits=12, decimal_places=3)
+    status = models.CharField(max_length=10, choices=Status.choices)
+    provider_transaction_id = models.CharField(max_length=255, null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="payment_amount_positive",
+            ),
+            models.UniqueConstraint(
+                fields=["provider", "provider_transaction_id"],
+                condition=models.Q(provider_transaction_id__isnull=False),
+                name="unique_provider_transaction",
+            ),
+            models.UniqueConstraint(
+                fields=["order"],
+                condition=models.Q(status="SUCCEEDED"),
+                name="one_successful_payment_per_order",
+            )
+        ]
+
+    def __str__(self):
+        return f"Payment #{self.id} - {self.status}"
+
+class Review(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reviews")
+    order_item = models.OneToOneField(OrderItem, on_delete=models.CASCADE, related_name="review")
+    rating = models.DecimalField(max_digits=3, decimal_places=1)
+    comment = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rating__gte=0) & Q(rating__lte=10),
+                name="review_rating_between_0_and_10",
             ),
         ]

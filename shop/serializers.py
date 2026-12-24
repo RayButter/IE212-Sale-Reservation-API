@@ -9,7 +9,9 @@ from .models import (
     CampaignProduct,
     OrderItem,
     Order,
-    Coupon
+    Coupon,
+    Payment,
+    Review
 )
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -17,10 +19,31 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = '__all__'
 
+class ProductOrderItemSerializer(serializers.ModelSerializer):
+    order_status = serializers.CharField(source="order.status", read_only=True)
+    order_created_at = serializers.DateTimeField(source="order.created_at", read_only=True)
+
+    class Meta:
+        model = OrderItem
+        fields = [
+            "id",
+            "order",
+            "order_status",
+            "order_created_at",
+            "quantity",
+            "unit_price",
+        ]
+        read_only_fields = fields
+
 class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = '__all__'
+        read_only_fields = (
+            "id",
+            "user",
+            "seller"
+        )
 
 class CampaignSerializer(serializers.ModelSerializer):
     class Meta:
@@ -54,7 +77,40 @@ class OrderSerializer(serializers.ModelSerializer):
 class CouponSerializer(serializers.ModelSerializer):
     class Meta:
         model = Coupon
+        fields = "__all__"  
+
+class PaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Payment
         fields = "__all__"
+
+class ReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Review
+        fields = "__all__"
+        read_only_fields = (
+            "id",
+            "user",
+            "created_at",
+        )
+
+    def validate(self, attrs):
+        order_item = attrs.get("order_item", self.instance.order_item if self.instance else None)
+        product = self.context.get("product")
+
+        request = self.context["request"]
+        if order_item is None:
+            raise serializers.ValidationError("Order item is required.")
+        if order_item.product is None:
+            raise serializers.ValidationError("This order item is not associated with a product.")
+        if order_item.order.user != request.user:
+            raise serializers.ValidationError("You can only review items from your own orders.")
+        if order_item.order.status != Order.Status.CONFIRMED:
+            raise serializers.ValidationError("You can only review items from confirmed orders.")
+        if order_item.product != product:
+            raise serializers.ValidationError("The product does not match the order item.")
+
+        return attrs
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:

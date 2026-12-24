@@ -1,13 +1,12 @@
-
 from datetime import timedelta
 from decimal import Decimal
 
 from django.core.management.base import BaseCommand
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
 from shop.models import (
+    User,
     Category,
     Product,
     Campaign,
@@ -15,402 +14,348 @@ from shop.models import (
     Coupon,
     Order,
     OrderItem,
+    Payment,
+    Review,
 )
 
 
-User = get_user_model()
-
-
 class Command(BaseCommand):
-    help = "Seed the shop database with demo data"
+    help = "Create or update demo data for the shop API."
 
     @transaction.atomic
     def handle(self, *args, **options):
+        # WARNING: This removes ALL existing records from the shop
+        # tables, including users, products, orders, payments and
+        # reviews, before creating the demo dataset.
+        #
+        # Delete dependent records first to respect foreign keys.
+        Review.objects.all().delete()
+        Payment.objects.all().delete()
+        OrderItem.objects.all().delete()
+        Order.objects.all().delete()
+        Coupon.objects.all().delete()
+        CampaignProduct.objects.all().delete()
+        Product.objects.all().delete()
+        Campaign.objects.all().delete()
+        Category.objects.all().delete()
+        User.objects.all().delete()
+
         now = timezone.now()
 
-        self.stdout.write("Creating users...")
-        users = self.seed_users()
-
-        self.stdout.write("Creating categories...")
-        categories = self.seed_categories()
-
-        self.stdout.write("Creating products...")
-        products = self.seed_products(categories)
-
-        self.stdout.write("Creating campaigns...")
-        campaigns = self.seed_campaigns(now)
-
-        self.stdout.write("Creating campaign products...")
-        self.seed_campaign_products(campaigns, products)
-
-        self.stdout.write("Creating coupons...")
-        self.seed_coupons(users, categories, campaigns, now)
-
-        self.stdout.write("Creating orders...")
-        self.seed_orders(users, products, now)
-
-        self.stdout.write(
-            self.style.SUCCESS("Shop database seeded successfully!")
-        )
-
-    def seed_users(self):
-        data = [
-            ("alice", "alice@example.com", "FREE"),
-            ("bob", "bob@example.com", "SILVER"),
-            ("charlie", "charlie@example.com", "GOLD"),
-            ("david", "david@example.com", "DIAMOND"),
-            ("emma", "emma@example.com", "FREE"),
+        # ---------------------------------------------------------
+        # 1. Users
+        # ---------------------------------------------------------
+        users = {}
+        user_data = [
+            # username, email, password, role, is_staff, is_superuser
+            ("demo_admin", "admin@example.com", "admin12345", User.Role.CUSTOMER, True, True),
+            ("demo_admin2", "admin2@example.com", "admin12345", User.Role.CUSTOMER, True, True),
+            ("seller_alex", "alex@example.com", "demo12345", User.Role.SELLER, False, False),
+            ("seller_bella", "bella@example.com", "demo12345", User.Role.SELLER, False, False),
+            ("seller_chris", "chris@example.com", "demo12345", User.Role.SELLER, False, False),
+            ("alice", "alice@example.com", "demo12345", User.Role.CUSTOMER, False, False),
+            ("bob", "bob@example.com", "demo12345", User.Role.CUSTOMER, False, False),
+            ("charlie", "charlie@example.com", "demo12345", User.Role.CUSTOMER, False, False),
+            ("david", "david@example.com", "demo12345", User.Role.CUSTOMER, False, False),
+            ("emma", "emma@example.com", "demo12345", User.Role.CUSTOMER, False, False),
         ]
 
-        users = {}
-
-        for username, email, membership in data:
+        for username, email, password, role, is_staff, is_superuser in user_data:
             user, _ = User.objects.get_or_create(
                 username=username,
-                defaults={"email": email},
+                defaults={"email": email, "role": role},
             )
-
             user.email = email
-            user.membership = membership
-            user.set_password("demo12345")
+            user.role = role
+            user.is_staff = is_staff
+            user.is_superuser = is_superuser
+            user.set_password(password)
             user.save()
-
             users[username] = user
 
-        admin, _ = User.objects.get_or_create(
-            username="demo_admin",
-            defaults={"email": "admin@example.com"},
-        )
-
-        admin.email = "admin@example.com"
-        admin.membership = "DIAMOND"
-        admin.is_staff = True
-        admin.is_superuser = True
-        admin.set_password("admin12345")
-        admin.save()
-
-        users["admin"] = admin
-
-        return users
-
-    def seed_categories(self):
-        data = [
-            ("Electronics", "Electronic devices and accessories"),
-            ("Clothing", "Clothes and fashion accessories"),
-            ("Books", "Books and educational materials"),
-            ("Home", "Household products and appliances"),
+        sellers = [
+            users["seller_alex"],
+            users["seller_bella"],
+            users["seller_chris"],
         ]
 
-        categories = {}
+        # ---------------------------------------------------------
+        # 2. Categories
+        # ---------------------------------------------------------
+        category_data = {
+            "Electronics": "Electronic devices and computer accessories.",
+            "Clothing": "Everyday clothing and footwear.",
+            "Books": "Programming, technology and general books.",
+            "Home & Living": "Useful products for home and office.",
+        }
 
-        for name, description in data:
+        categories = {}
+        for name, description in category_data.items():
             category, _ = Category.objects.update_or_create(
                 name=name,
                 defaults={"description": description},
             )
             categories[name] = category
 
-        return categories
-
-    def seed_products(self, categories):
-        data = [
-            ("Laptop Pro", "High-performance laptop", "1500.000", 20, "Electronics"),
-            ("Wireless Mouse", "Ergonomic wireless mouse", "25.000", 100, "Electronics"),
-            ("Mechanical Keyboard", "RGB mechanical keyboard", "80.000", 50, "Electronics"),
-            ("Gaming Monitor", "27-inch gaming monitor", "350.000", 30, "Electronics"),
-            ("USB-C Hub", "Multiport USB-C hub", "45.000", 80, "Electronics"),
-
-            ("Basic T-Shirt", "Comfortable cotton T-shirt", "15.000", 100, "Clothing"),
-            ("Hoodie", "Warm casual hoodie", "40.000", 60, "Clothing"),
-            ("Jeans", "Classic denim jeans", "50.000", 50, "Clothing"),
-            ("Sneakers", "Everyday sneakers", "75.000", 40, "Clothing"),
-
-            ("Python Programming", "Learn Python programming", "35.000", 100, "Books"),
-            ("Algorithms Handbook", "Algorithms and data structures", "55.000", 50, "Books"),
-            ("Database Design", "Introduction to database design", "45.000", 40, "Books"),
-
-            ("Desk Lamp", "Adjustable LED desk lamp", "30.000", 70, "Home"),
-            ("Office Chair", "Ergonomic office chair", "180.000", 25, "Home"),
-            ("Water Bottle", "Reusable stainless steel bottle", "20.000", 100, "Home"),
+        # ---------------------------------------------------------
+        # 3. Products
+        # Prices are illustrative. Stock is the current available
+        # stock; historical demo orders below do not deduct it again.
+        # ---------------------------------------------------------
+        product_data = [
+            ("Laptop Pro", "High-performance laptop for work and study.", "Electronics", "24999.000", 25, 0),
+            ("Wireless Mouse", "Ergonomic wireless mouse.", "Electronics", "499.000", 80, 0),
+            ("Mechanical Keyboard", "Mechanical keyboard with tactile switches.", "Electronics", "1299.000", 45, 0),
+            ("Gaming Monitor", "27-inch high-refresh-rate monitor.", "Electronics", "5999.000", 18, 1),
+            ("USB-C Hub", "Multi-port USB-C adapter.", "Electronics", "799.000", 60, 1),
+            ("Basic T-Shirt", "Comfortable cotton T-shirt.", "Clothing", "199.000", 100, 1),
+            ("Hoodie", "Warm everyday hoodie.", "Clothing", "599.000", 55, 1),
+            ("Jeans", "Classic straight-fit jeans.", "Clothing", "699.000", 40, 1),
+            ("Sneakers", "Casual everyday sneakers.", "Clothing", "1199.000", 30, 1),
+            ("Python Programming", "A practical introduction to Python.", "Books", "350.000", 70, 2),
+            ("Algorithms Handbook", "An introduction to common algorithms.", "Books", "450.000", 50, 2),
+            ("Database Design", "Relational database design fundamentals.", "Books", "399.000", 45, 2),
+            ("Desk Lamp", "Adjustable LED desk lamp.", "Home & Living", "299.000", 65, 0),
+            ("Office Chair", "Ergonomic chair for a home office.", "Home & Living", "2499.000", 20, 0),
+            ("Water Bottle", "Reusable stainless-steel water bottle.", "Home & Living", "159.000", 90, 0),
         ]
 
         products = {}
-
-        for name, description, price, stock, category_name in data:
+        for name, description, category_name, price, stock, seller_index in product_data:
             product, _ = Product.objects.update_or_create(
                 name=name,
                 defaults={
                     "description": description,
+                    "category": categories[category_name],
                     "price": Decimal(price),
                     "stock": stock,
-                    "category": categories[category_name],
+                    "seller": sellers[seller_index],
                 },
             )
             products[name] = product
 
-        return products
-
-    def seed_campaigns(self, now):
-        data = [
-            {
-                "name": "Summer Sale",
-                "description": "An expired summer promotion",
-                "start_at": now - timedelta(days=60),
-                "end_at": now - timedelta(days=30),
-                "min_membership": "FREE",
-            },
-            {
-                "name": "Winter Sale",
-                "description": "Currently active promotion",
-                "start_at": now - timedelta(days=5),
-                "end_at": now + timedelta(days=10),
-                "min_membership": "FREE",
-            },
-            {
-                "name": "Diamond Exclusive",
-                "description": "Upcoming promotion for Diamond members",
-                "start_at": now + timedelta(days=15),
-                "end_at": now + timedelta(days=30),
-                "min_membership": "DIAMOND",
-            },
+        # ---------------------------------------------------------
+        # 4. Campaigns
+        # All three campaigns are active around the time the command
+        # is run, making them convenient to test through the API.
+        # ---------------------------------------------------------
+        campaign_data = [
+            ("Summer Sale", "Discounts on selected electronics and lifestyle products."),
+            ("Winter Sale", "Seasonal discounts on selected products."),
+            ("Diamond Exclusive", "An exclusive promotional campaign for testing."),
         ]
 
         campaigns = {}
-
-        for item in data:
-            name = item["name"]
-            defaults = {
-                key: value
-                for key, value in item.items()
-                if key != "name"
-            }
-
-            # Support the optional publication status field.
-            if any(f.name == "status" for f in Campaign._meta.fields):
-                defaults["status"] = "PUBLISHED"
-
+        for name, description in campaign_data:
             campaign, _ = Campaign.objects.update_or_create(
                 name=name,
-                defaults=defaults,
+                defaults={
+                    "description": description,
+                    "start_at": now - timedelta(days=7),
+                    "end_at": now + timedelta(days=30),
+                },
             )
-
             campaigns[name] = campaign
 
-        return campaigns
-
-    def seed_campaign_products(self, campaigns, products):
-        data = [
-            ("Summer Sale", "Laptop Pro", "1300.000"),
-            ("Summer Sale", "Wireless Mouse", "20.000"),
-            ("Summer Sale", "Basic T-Shirt", "12.000"),
-
-            ("Winter Sale", "Mechanical Keyboard", "65.000"),
-            ("Winter Sale", "Gaming Monitor", "300.000"),
-            ("Winter Sale", "Hoodie", "32.000"),
-            ("Winter Sale", "Python Programming", "28.000"),
-
-            ("Diamond Exclusive", "Sneakers", "60.000"),
-            ("Diamond Exclusive", "Office Chair", "150.000"),
-            ("Diamond Exclusive", "Algorithms Handbook", "45.000"),
+        campaign_product_data = [
+            ("Summer Sale", "Laptop Pro", "22999.000", "2.00", "4.00", "6.00"),
+            ("Summer Sale", "Wireless Mouse", "399.000", "1.00", "2.00", "3.00"),
+            ("Summer Sale", "Mechanical Keyboard", "1099.000", "1.00", "3.00", "5.00"),
+            ("Summer Sale", "Gaming Monitor", "5499.000", "2.00", "4.00", "6.00"),
+            ("Summer Sale", "USB-C Hub", "699.000", "1.00", "2.00", "3.00"),
+            ("Winter Sale", "Hoodie", "499.000", "1.00", "2.00", "3.00"),
+            ("Winter Sale", "Jeans", "599.000", "1.00", "2.00", "3.00"),
+            ("Winter Sale", "Sneakers", "999.000", "2.00", "3.00", "5.00"),
+            ("Winter Sale", "Office Chair", "2199.000", "1.00", "2.00", "4.00"),
+            ("Diamond Exclusive", "Python Programming", "299.000", "0.00", "0.00", "5.00"),
         ]
 
-        for campaign_name, product_name, sale_price in data:
+        for campaign_name, product_name, sale_price, silver, gold, diamond in campaign_product_data:
             CampaignProduct.objects.update_or_create(
                 campaign=campaigns[campaign_name],
                 product=products[product_name],
                 defaults={
                     "sale_price": Decimal(sale_price),
-                    "silver_bonus": Decimal("0.00"),
-                    "gold_bonus": Decimal("5.00"),
-                    "diamond_bonus": Decimal("10.00"),
+                    "silver_bonus": Decimal(silver),
+                    "gold_bonus": Decimal(gold),
+                    "diamond_bonus": Decimal(diamond),
                 },
             )
 
-    def seed_coupons(self, users, categories, campaigns, now):
-        data = [
-            {
-                "code": "GLOBAL10",
-                "user": None,
-                "category": None,
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "10.000",
-            },
-            {
-                "code": "GLOBAL20",
-                "user": None,
-                "category": None,
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "20.000",
-            },
-            {
-                "code": "ELEC15",
-                "user": None,
-                "category": "Electronics",
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "15.000",
-            },
-            {
-                "code": "WINTER50",
-                "user": None,
-                "category": None,
-                "campaign": "Winter Sale",
-                "discount_type": "FIXED",
-                "discount_value": "50.000",
-            },
-            {
-                "code": "BOOK5",
-                "user": None,
-                "category": "Books",
-                "campaign": None,
-                "discount_type": "FIXED",
-                "discount_value": "5.000",
-            },
-            {
-                "code": "ALICE10",
-                "user": "alice",
-                "category": None,
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "10.000",
-            },
-            {
-                "code": "BOB15",
-                "user": "bob",
-                "category": None,
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "15.000",
-            },
-            {
-                "code": "CHARLIE20",
-                "user": "charlie",
-                "category": None,
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "20.000",
-            },
-            {
-                "code": "DAVID25",
-                "user": "david",
-                "category": None,
-                "campaign": None,
-                "discount_type": "PERCENTAGE",
-                "discount_value": "25.000",
-            },
-            {
-                "code": "EMMA5",
-                "user": "emma",
-                "category": None,
-                "campaign": None,
-                "discount_type": "FIXED",
-                "discount_value": "5.000",
-            },
+        # ---------------------------------------------------------
+        # 5. Coupons
+        # user=None means global. A category or campaign may be set
+        # to restrict the coupon's scope.
+        # ---------------------------------------------------------
+        coupon_data = [
+            ("GLOBAL10", None, None, None, "PERCENTAGE", "10.000", "500.000", 100),
+            ("GLOBAL20", None, None, None, "PERCENTAGE", "20.000", "1000.000", 50),
+            ("ELEC15", None, categories["Electronics"], None, "PERCENTAGE", "15.000", "1500.000", 40),
+            ("BOOK5", None, categories["Books"], None, "FIXED", "50.000", "50.000", 100),
+            ("WINTER50", None, None, campaigns["Winter Sale"], "FIXED", "50.000", "50.000", 60),
+            ("SUMMER12", None, None, campaigns["Summer Sale"], "PERCENTAGE", "12.000", "800.000", 60),
+            ("ALICE10", users["alice"], None, None, "PERCENTAGE", "10.000", "300.000", 5),
+            ("BOB15", users["bob"], None, None, "PERCENTAGE", "15.000", "400.000", 5),
+            ("CHARLIE20", users["charlie"], None, None, "PERCENTAGE", "20.000", "600.000", 5),
+            ("DAVID25", users["david"], None, None, "PERCENTAGE", "25.000", "800.000", 5),
         ]
 
-        for item in data:
-            user = users[item["user"]] if item["user"] else None
-            category = (
-                categories[item["category"]]
-                if item["category"] else None
-            )
-            campaign = (
-                campaigns[item["campaign"]]
-                if item["campaign"] else None
-            )
-
-            defaults = {
-                "category": category,
-                "campaign": campaign,
-                "discount_type": item["discount_type"],
-                "discount_value": Decimal(item["discount_value"]),
-                "start_at": now - timedelta(days=1),
-                "end_at": now + timedelta(days=30),
-                "usage_limit": 100,
-                "used_count": 0,
-            }
-
-            # Support the optional maximum discount field.
-            if any(f.name == "max_discount" for f in Coupon._meta.fields):
-                defaults["max_discount"] = Decimal("100.000")
-
+        for code, user, category, campaign, discount_type, value, cap, limit in coupon_data:
             Coupon.objects.update_or_create(
-                code=item["code"],
                 user=user,
-                defaults=defaults,
-            )
-
-    def seed_orders(self, users, products, now):
-        data = [
-            ("alice", "CONFIRMED", [
-                ("Wireless Mouse", 2),
-                ("Basic T-Shirt", 1),
-            ]),
-            ("bob", "CONFIRMED", [
-                ("Mechanical Keyboard", 1),
-                ("Python Programming", 2),
-            ]),
-            ("charlie", "PENDING", [
-                ("Gaming Monitor", 1),
-            ]),
-            ("david", "CANCELLED", [
-                ("Office Chair", 1),
-                ("Water Bottle", 2),
-            ]),
-            ("emma", "EXPIRED", [
-                ("Hoodie", 1),
-                ("Jeans", 1),
-            ]),
-        ]
-
-        for index, (username, order_status, items) in enumerate(data, 1):
-            marker = f"[SEED ORDER {index}]"
-
-            original_amount = sum(
-                (
-                    products[name].price * quantity
-                    for name, quantity in items
-                ),
-                Decimal("0.000"),
-            )
-
-            order, _ = Order.objects.get_or_create(
-                user=users[username],
-                discount_description=marker,
+                code=code,
                 defaults={
-                    "status": order_status,
-                    "original_amount": original_amount,
-                    "final_amount": original_amount,
-                    "expires_at": (
-                        now + timedelta(minutes=15)
-                        if order_status == "PENDING"
-                        else None
-                    ),
+                    "category": category,
+                    "campaign": campaign,
+                    "discount_type": discount_type,
+                    "discount_value": Decimal(value),
+                    "max_discount": Decimal(cap),
+                    "start_at": now - timedelta(days=1),
+                    "end_at": now + timedelta(days=30),
+                    "usage_limit": limit,
+                    "used_count": 0,
                 },
             )
 
-            # Rebuild seeded order items when the command is rerun.
-            OrderItem.objects.filter(order=order).delete()
+        # ---------------------------------------------------------
+        # 6. Orders and order items
+        # Fixed marker strings make this command re-runnable.
+        # These are sample historical records, so product stock
+        # above is not changed a second time.
+        # ---------------------------------------------------------
+        order_specs = [
+            {
+                "key": "ALICE-1",
+                "user": users["alice"],
+                "status": Order.Status.CONFIRMED,
+                "items": [("Laptop Pro", 1, "22999.000"), ("Wireless Mouse", 1, "399.000")],
+                "original": "25498.000",
+                "final": "23398.000",
+                "description": "[DEMO:ALICE-1] Summer Sale sample purchase.",
+            },
+            {
+                "key": "BOB-1",
+                "user": users["bob"],
+                "status": Order.Status.CONFIRMED,
+                "items": [("Hoodie", 2, "499.000"), ("Jeans", 1, "599.000")],
+                "original": "1897.000",
+                "final": "1597.000",
+                "description": "[DEMO:BOB-1] Winter Sale sample purchase.",
+            },
+            {
+                "key": "CHARLIE-1",
+                "user": users["charlie"],
+                "status": Order.Status.CONFIRMED,
+                "items": [("Python Programming", 1, "299.000"), ("Algorithms Handbook", 1, "450.000")],
+                "original": "800.000",
+                "final": "749.000",
+                "description": "[DEMO:CHARLIE-1] Sample book purchase.",
+            },
+            {
+                "key": "DAVID-1",
+                "user": users["david"],
+                "status": Order.Status.CANCELLED,
+                "items": [("Gaming Monitor", 1, "5499.000")],
+                "original": "5999.000",
+                "final": "5499.000",
+                "description": "[DEMO:DAVID-1] Cancelled order sample.",
+            },
+            {
+                "key": "EMMA-1",
+                "user": users["emma"],
+                "status": Order.Status.EXPIRED,
+                "items": [("Office Chair", 1, "2199.000")],
+                "original": "2499.000",
+                "final": "2199.000",
+                "description": "[DEMO:EMMA-1] Expired order sample.",
+            },
+        ]
 
-            OrderItem.objects.bulk_create([
-                OrderItem(
-                    order=order,
-                    product=products[name],
-                    quantity=quantity,
-                    unit_price=products[name].price,
-                )
-                for name, quantity in items
-            ])
+        orders = {}
+        for spec in order_specs:
+            expires_at = None
+            if spec["status"] == Order.Status.EXPIRED:
+                expires_at = now - timedelta(hours=1)
 
-            # Keep order totals and status in sync on reruns.
-            order.status = order_status
-            order.original_amount = original_amount
-            order.final_amount = original_amount
-            order.expires_at = (
-                now + timedelta(minutes=15)
-                if order_status == "PENDING"
-                else None
+            order, _ = Order.objects.update_or_create(
+                user=spec["user"],
+                discount_description=spec["description"],
+                defaults={
+                    "status": spec["status"],
+                    "original_amount": Decimal(spec["original"]),
+                    "final_amount": Decimal(spec["final"]),
+                    "expires_at": expires_at,
+                },
             )
-            order.save()
+            orders[spec["key"]] = order
+
+            for product_name, quantity, unit_price in spec["items"]:
+                OrderItem.objects.update_or_create(
+                    order=order,
+                    product=products[product_name],
+                    defaults={
+                        "quantity": quantity,
+                        "unit_price": Decimal(unit_price),
+                    },
+                )
+
+        # ---------------------------------------------------------
+        # 7. Payments
+        # Confirmed orders have successful payments. The other two
+        # examples have failed payments.
+        # ---------------------------------------------------------
+        payment_specs = [
+            ("ALICE-1", "TXN-DEMO-ALICE-001", Payment.Status.SUCCEEDED),
+            ("BOB-1", "TXN-DEMO-BOB-001", Payment.Status.SUCCEEDED),
+            ("CHARLIE-1", "TXN-DEMO-CHARLIE-001", Payment.Status.SUCCEEDED),
+            ("DAVID-1", "TXN-DEMO-DAVID-001", Payment.Status.FAILED),
+            ("EMMA-1", "TXN-DEMO-EMMA-001", Payment.Status.FAILED),
+        ]
+
+        for order_key, transaction_id, payment_status in payment_specs:
+            order = orders[order_key]
+            Payment.objects.update_or_create(
+                provider="DEMO",
+                provider_transaction_id=transaction_id,
+                defaults={
+                    "order": order,
+                    "amount": order.final_amount,
+                    "status": payment_status,
+                    "completed_at": now,
+                },
+            )
+
+        # ---------------------------------------------------------
+        # 8. Reviews
+        # Reviews are attached to OrderItems, not directly to
+        # Products. Only confirmed purchases receive reviews.
+        # ---------------------------------------------------------
+        review_specs = [
+            ("ALICE-1", "Laptop Pro", "9.5", "Fast and reliable. Very happy with it."),
+            ("ALICE-1", "Wireless Mouse", "8.5", "Comfortable and easy to use."),
+            ("BOB-1", "Hoodie", "9.0", "Good material and comfortable fit."),
+            ("CHARLIE-1", "Python Programming", "9.5", "Clear explanations and useful examples."),
+        ]
+
+        for order_key, product_name, rating, comment in review_specs:
+            order = orders[order_key]
+            order_item = OrderItem.objects.get(
+                order=order,
+                product=products[product_name],
+            )
+            Review.objects.update_or_create(
+                order_item=order_item,
+                defaults={
+                    "user": order.user,
+                    "rating": Decimal(rating),
+                    "comment": comment,
+                },
+            )
+
+        self.stdout.write(self.style.SUCCESS(
+            "Demo shop data created/updated successfully.\n"
+            "Admin: demo_admin / admin12345\n"
+            "Second admin: demo_admin2 / admin12345\n"
+            "Sellers: seller_alex, seller_bella, seller_chris / demo12345\n"
+            "Customers: alice, bob, charlie, david, emma / demo12345"
+        ))

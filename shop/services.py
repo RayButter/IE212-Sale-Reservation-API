@@ -3,9 +3,34 @@ from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
+from django.db.models import F
+
 from rest_framework.exceptions import ValidationError
 
-from .models import Product, CampaignProduct, Order, OrderItem, Coupon
+from .models import Product, CampaignProduct, Order, OrderItem, Coupon, Payment
+from uuid import uuid4
+
+@transaction.atomic
+def return_stock(order):
+    for item in order.items.all():
+        product = Product.objects.select_for_update().get(pk=item.product_id)
+        product.stock += item.quantity
+        product.save(update_fields=["stock"])
+
+@transaction.atomic
+def expire_orders(user=None):
+    orders = Order.objects.filter(
+        status=Order.Status.PENDING,
+        expires_at__lte=timezone.now(),
+    )
+
+    if user is not None:
+        orders = orders.filter(user=user)
+
+    for order in orders:
+        return_stock(order)
+        order.status = Order.Status.EXPIRED
+        order.save(update_fields=["status"])
 
 @transaction.atomic
 def create_order(user, items, coupon=None):
@@ -27,12 +52,11 @@ def create_order(user, items, coupon=None):
     orders = []
     for product_id, quantity in quantities.items():
         product = products[product_id]
-        if product.stock < quantity:
+        updated = Product.objects.filter(pk=product_id, stock__gte=quantity).update(stock=F("stock") - quantity)
+
+        if updated == 0:
             raise ValidationError(f"Not enough stock for {product.name}")
-
-        product.stock -= quantity
-        product.save(update_fields=["stock"])
-
+        
         campaign_product = (
             CampaignProduct.objects
             .filter(
@@ -122,5 +146,40 @@ def create_order(user, items, coupon=None):
         )
         for item in orders
     ])
+
+    return order
+
+@transaction.atomic
+def process_payment(order, result):
+    expire_orders(order.user)
+    if order.status != Order.Status.PENDING:
+        raise ValueError(f"This cannot be completed (Reason: Order is {order.status})")
+
+    payment = Payment.objects.create(
+        order=order,
+        provider="MOCK",
+        amount=order.final_amount,
+        status=(Payment.Status.SUCCEEDED if result == "SUCCESS" else Payment.Status.FAILED),
+        provider_transaction_id=str(uuid4()),
+        completed_at=timezone.now(),
+    )
+
+    if result == "SUCCESS":
+        order.status = Order.Status.CONFIRMED
+        order.save(update_fields=["status"])
+
+    return payment
+
+@transaction.atomic
+def cancel_order(order):
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    expire_orders(order.user)
+
+    if order.status != Order.Status.PENDING:
+        raise ValueError("Only pending orders can be cancelled.")
+
+    return_stock(order)
+    order.status = Order.Status.CANCELLED
+    order.save(update_fields=["status"])
 
     return order
