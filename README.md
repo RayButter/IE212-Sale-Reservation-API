@@ -16,19 +16,23 @@ Mở http://127.0.0.1:8000/.
 
 Nếu PowerShell chặn `Activate.ps1`, bỏ qua bước đó và thay `python` bằng `.\.venv\Scripts\python.exe` trong các lệnh sau.
 
-`db.sqlite3` trong repo đã có sẵn dữ liệu mẫu. Để tạo lại dữ liệu mẫu (**lệnh này xóa toàn bộ dữ liệu cửa hàng và tài khoản hiện có**):
+`db.sqlite3` trong repo đã có sẵn dữ liệu mẫu QLBH (24 sản phẩm, 31 đơn hàng), lấy từ `shop/fixtures/qlbh.json`. Để tạo lại dữ liệu mẫu (**lệnh này xóa toàn bộ dữ liệu cửa hàng và tài khoản hiện có**):
 
 ```powershell
 python manage.py seed_shop
 ```
 
-Campaign và coupon mẫu có hiệu lực 30 ngày kể từ lúc chạy lệnh.
+Lệnh này dời ngày của campaign, coupon và các đơn gần đây theo thời điểm chạy. Các đơn năm 2006-2007 giữ nguyên ngày. Nên chạy lại ngay trước khi demo vì campaign và coupon mẫu chỉ có hiệu lực vài ngày đến khoảng hai tuần.
 
 | Tài khoản mẫu | Mật khẩu | Vai trò |
 | --- | --- | --- |
-| `demo_admin`, `demo_admin2` | `admin12345` | Quản trị |
+| `demo_admin`, `demo_admin2` | `admin12345` | Quản trị, vào được trang `/admin/` |
+| `thuhashop` | `admin12345` | Quản trị qua API |
 | `seller_alex`, `seller_bella`, `seller_chris` | `demo12345` | Người bán |
-| `alice`, `bob`, `charlie`, `david`, `emma` | `demo12345` | Khách hàng |
+| `kh01` đến `kh10` | `demo12345` | Khách hàng đã có đơn |
+| `alice`, `bob`, `charlie`, `david`, `emma` | `demo12345` | Khách hàng chưa có đơn |
+
+`khachle` đại diện cho khách mua lẻ tại cửa hàng nên không đăng nhập được.
 
 Chạy test:
 
@@ -358,7 +362,7 @@ Ví dụ đặt hàng:
 {
   "address": "12 Nguyễn Văn Cừ, Quận 5, TP. Hồ Chí Minh",
   "items": [{"product": 1, "quantity": 1}],
-  "coupon": "GLOBAL10"
+  "coupon": "CAMON"
 }
 ```
 

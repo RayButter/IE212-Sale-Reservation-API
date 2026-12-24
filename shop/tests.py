@@ -203,23 +203,50 @@ class OrderApiTests(ShopDataMixin, APITestCase):
 
 
 class SeedShopTests(APITestCase):
-    def test_seed_can_be_rerun_and_accounts_can_log_in(self):
+    def setUp(self):
+        # Run twice: the command must be repeatable.
         for _ in range(2):
-            call_command("seed_shop", verbosity=0, stdout=StringIO())
+            call_command("seed_shop", stdout=StringIO())
 
-        self.assertEqual(Order.objects.count(), 5)
-        self.assertEqual(Payment.objects.count(), 5)
-        self.assertEqual(Review.objects.count(), 4)
-        self.assertFalse(Order.objects.filter(address="").exists())
-        self.assertEqual(Product.objects.get(name="Laptop Pro").sale_price, Decimal("22999"))
+    def login(self, username, password):
+        return self.client.post("/users/login", {"username": username, "password": password})
 
+    def test_qlbh_data_is_complete_and_consistent(self):
+        for model, count in (
+            (Category, 4), (Product, 24), (Campaign, 5), (Coupon, 11),
+            (Order, 31), (OrderItem, 60), (Payment, 28), (Review, 5),
+        ):
+            with self.subTest(model=model.__name__):
+                self.assertEqual(model.objects.count(), count)
+
+        for order in Order.objects.prefetch_related("items"):
+            with self.subTest(order=order.pk):
+                total = sum(item.unit_price * item.quantity for item in order.items.all())
+                self.assertEqual(order.original_amount, total)
+                self.assertTrue(order.address)
+                paid = order.payments.filter(status=Payment.Status.SUCCEEDED).exists()
+                self.assertEqual(paid, order.status == Order.Status.CONFIRMED)
+
+    def test_accounts_can_log_in(self):
         for username, password in (
             ("demo_admin", "admin12345"),
+            ("thuhashop", "admin12345"),
             ("seller_alex", "demo12345"),
+            ("kh01", "demo12345"),
             ("alice", "demo12345"),
         ):
             with self.subTest(username=username):
-                response = self.client.post(
-                    "/users/login", {"username": username, "password": password}
-                )
+                response = self.login(username, password)
                 self.assertEqual(response.status_code, 200, response.data)
+
+    def test_customer_can_order_with_current_campaign_and_coupon(self):
+        token = self.login("kh01", "demo12345").data["token"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        response = self.client.post("/orders/", {
+            "items": [{"product": 1, "quantity": 2}],
+            "address": ADDRESS,
+            "coupon": "CAMON",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Decimal(response.data["original_amount"]), 4800)
+        self.assertEqual(Decimal(response.data["final_amount"]), 2800)
