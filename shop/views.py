@@ -199,6 +199,7 @@ class OrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
         order = create_order(
             user=request.user,
             items=serializer.validated_data["items"],
+            address=serializer.validated_data["address"],
             coupon=serializer.validated_data.get("coupon"),
         )
 

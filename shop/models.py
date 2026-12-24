@@ -124,6 +124,7 @@ class Order(models.Model):
         EXPIRED = "EXPIRED", "Expired"
 
     user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="orders")
+    address = models.CharField(max_length=255)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
 
     coupon = models.ForeignKey(Coupon, on_delete=models.PROTECT, related_name="coupon", null=True, blank=True)
