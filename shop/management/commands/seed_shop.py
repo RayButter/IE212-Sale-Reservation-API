@@ -10,7 +10,6 @@ from shop.models import (
     Category,
     Product,
     Campaign,
-    CampaignProduct,
     Coupon,
     Order,
     OrderItem,
@@ -34,7 +33,6 @@ class Command(BaseCommand):
         OrderItem.objects.all().delete()
         Order.objects.all().delete()
         Coupon.objects.all().delete()
-        CampaignProduct.objects.all().delete()
         Product.objects.all().delete()
         Campaign.objects.all().delete()
         Category.objects.all().delete()
@@ -157,30 +155,25 @@ class Command(BaseCommand):
             )
             campaigns[name] = campaign
 
-        campaign_product_data = [
-            ("Summer Sale", "Laptop Pro", "22999.000", "2.00", "4.00", "6.00"),
-            ("Summer Sale", "Wireless Mouse", "399.000", "1.00", "2.00", "3.00"),
-            ("Summer Sale", "Mechanical Keyboard", "1099.000", "1.00", "3.00", "5.00"),
-            ("Summer Sale", "Gaming Monitor", "5499.000", "2.00", "4.00", "6.00"),
-            ("Summer Sale", "USB-C Hub", "699.000", "1.00", "2.00", "3.00"),
-            ("Winter Sale", "Hoodie", "499.000", "1.00", "2.00", "3.00"),
-            ("Winter Sale", "Jeans", "599.000", "1.00", "2.00", "3.00"),
-            ("Winter Sale", "Sneakers", "999.000", "2.00", "3.00", "5.00"),
-            ("Winter Sale", "Office Chair", "2199.000", "1.00", "2.00", "4.00"),
-            ("Diamond Exclusive", "Python Programming", "299.000", "0.00", "0.00", "5.00"),
+        # Each product joins at most one campaign.
+        sale_price_data = [
+            ("Summer Sale", "Laptop Pro", "22999.000"),
+            ("Summer Sale", "Wireless Mouse", "399.000"),
+            ("Summer Sale", "Mechanical Keyboard", "1099.000"),
+            ("Summer Sale", "Gaming Monitor", "5499.000"),
+            ("Summer Sale", "USB-C Hub", "699.000"),
+            ("Winter Sale", "Hoodie", "499.000"),
+            ("Winter Sale", "Jeans", "599.000"),
+            ("Winter Sale", "Sneakers", "999.000"),
+            ("Winter Sale", "Office Chair", "2199.000"),
+            ("Diamond Exclusive", "Python Programming", "299.000"),
         ]
 
-        for campaign_name, product_name, sale_price, silver, gold, diamond in campaign_product_data:
-            CampaignProduct.objects.update_or_create(
-                campaign=campaigns[campaign_name],
-                product=products[product_name],
-                defaults={
-                    "sale_price": Decimal(sale_price),
-                    "silver_bonus": Decimal(silver),
-                    "gold_bonus": Decimal(gold),
-                    "diamond_bonus": Decimal(diamond),
-                },
-            )
+        for campaign_name, product_name, sale_price in sale_price_data:
+            product = products[product_name]
+            product.campaign = campaigns[campaign_name]
+            product.sale_price = Decimal(sale_price)
+            product.save(update_fields=["campaign", "sale_price"])
 
         # ---------------------------------------------------------
         # 5. Coupons
@@ -227,6 +220,7 @@ class Command(BaseCommand):
             {
                 "key": "ALICE-1",
                 "user": users["alice"],
+                "address": "12 Nguyễn Văn Cừ, Quận 5, TP. Hồ Chí Minh",
                 "status": Order.Status.CONFIRMED,
                 "items": [("Laptop Pro", 1, "22999.000"), ("Wireless Mouse", 1, "399.000")],
                 "original": "25498.000",
@@ -236,6 +230,7 @@ class Command(BaseCommand):
             {
                 "key": "BOB-1",
                 "user": users["bob"],
+                "address": "45 Lê Lợi, Quận 1, TP. Hồ Chí Minh",
                 "status": Order.Status.CONFIRMED,
                 "items": [("Hoodie", 2, "499.000"), ("Jeans", 1, "599.000")],
                 "original": "1897.000",
@@ -245,6 +240,7 @@ class Command(BaseCommand):
             {
                 "key": "CHARLIE-1",
                 "user": users["charlie"],
+                "address": "78 Võ Văn Ngân, TP. Thủ Đức, TP. Hồ Chí Minh",
                 "status": Order.Status.CONFIRMED,
                 "items": [("Python Programming", 1, "299.000"), ("Algorithms Handbook", 1, "450.000")],
                 "original": "800.000",
@@ -254,6 +250,7 @@ class Command(BaseCommand):
             {
                 "key": "DAVID-1",
                 "user": users["david"],
+                "address": "101 Cách Mạng Tháng Tám, Quận 3, TP. Hồ Chí Minh",
                 "status": Order.Status.CANCELLED,
                 "items": [("Gaming Monitor", 1, "5499.000")],
                 "original": "5999.000",
@@ -263,6 +260,7 @@ class Command(BaseCommand):
             {
                 "key": "EMMA-1",
                 "user": users["emma"],
+                "address": "23 Phan Xích Long, Quận Phú Nhuận, TP. Hồ Chí Minh",
                 "status": Order.Status.EXPIRED,
                 "items": [("Office Chair", 1, "2199.000")],
                 "original": "2499.000",
@@ -281,6 +279,7 @@ class Command(BaseCommand):
                 user=spec["user"],
                 discount_description=spec["description"],
                 defaults={
+                    "address": spec["address"],
                     "status": spec["status"],
                     "original_amount": Decimal(spec["original"]),
                     "final_amount": Decimal(spec["final"]),
