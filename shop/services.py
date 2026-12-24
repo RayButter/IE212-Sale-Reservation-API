@@ -142,6 +142,8 @@ def process_payment(order, result):
 
     if order.status != Order.Status.PENDING:
         raise ValueError(f"This cannot be completed (Reason: Order is {order.status})")
+    if order.final_amount <= 0:
+        raise ValueError("This order has nothing to pay.")
 
     payment = Payment.objects.create(
         order=order,
