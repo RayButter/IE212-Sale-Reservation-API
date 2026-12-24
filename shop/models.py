@@ -21,19 +21,6 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
-class Product(models.Model):
-    name = models.CharField(max_length=100)
-    description = models.TextField(blank=True, default="")
-    seller = models.ForeignKey(User, on_delete=models.PROTECT, related_name="products", null=True, blank=True)
-    price = models.DecimalField(max_digits=12, decimal_places=3)
-    stock = models.IntegerField(default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='products')
-
-    def __str__(self):
-        return self.name
-
 class Campaign(models.Model):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
@@ -52,21 +39,22 @@ class Campaign(models.Model):
             )
         ]
 
-class CampaignProduct(models.Model):
-    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="campaign_products")
-    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="campaign_product")
-    sale_price = models.DecimalField(max_digits=12, decimal_places=3)
+
+class Product(models.Model):
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    seller = models.ForeignKey(User, on_delete=models.PROTECT, related_name="products", null=True, blank=True)
+    price = models.DecimalField(max_digits=12, decimal_places=3)
+    stock = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='products')
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.SET_NULL, related_name='campaign', null=True, blank=True)
+    sale_price = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
 
     def __str__(self):
-        return f"{self.campaign.name} - {self.product.name}"
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["campaign", "product"],
-                name="unique_product_per_campaign"
-            ),
-        ]
+        return self.name
 
 class Coupon(models.Model):
     class DiscountType(models.TextChoices):

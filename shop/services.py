@@ -7,7 +7,7 @@ from django.db.models import F
 
 from rest_framework.exceptions import ValidationError
 
-from .models import Product, CampaignProduct, Order, OrderItem, Coupon, Payment
+from .models import Product, Order, OrderItem, Coupon, Payment
 from uuid import uuid4
 
 @transaction.atomic
@@ -36,7 +36,6 @@ def expire_orders(user=None):
 def create_order(user, items, coupon=None):
     products = {}
     quantities = {}
-    campaigns = {}
     prices = {}
 
     for item in items:
@@ -56,21 +55,10 @@ def create_order(user, items, coupon=None):
 
         if updated == 0:
             raise ValidationError(f"Not enough stock for {product.name}")
-        
-        campaign_product = (
-            CampaignProduct.objects
-            .filter(
-                product=product,
-                campaign__start_at__lte=now,
-                campaign__end_at__gt=now,
-            )
-            .select_related("campaign")
-            .first()
-        )
 
         unit_price = product.price
-        if campaign_product:
-            unit_price = campaign_product.sale_price
+        if product.campaign is not None and product.campaign.start_at <= now < product.campaign.end_at:
+            unit_price = product.sale_price
 
         original_amount += unit_price * quantity
         orders.append({
@@ -79,12 +67,12 @@ def create_order(user, items, coupon=None):
             "unit_price": unit_price,
         })
 
-        campaigns[product.id] = campaign_product.campaign if campaign_product else None
         prices[product.id] = unit_price * quantity
 
     discount = Decimal("0.000")
     discount_description = ""
 
+    coupon_obj = None
     if coupon != None:
         coupon_obj = Coupon.objects.filter(code=coupon, user=user).first()
         if coupon_obj == None:
@@ -104,7 +92,7 @@ def create_order(user, items, coupon=None):
             apply = True
 
             if coupon_obj.campaign != None:
-                if campaigns[product.id] == None or campaigns[product.id].id != coupon_obj.campaign_id:
+                if product.campaign_id != coupon_obj.campaign_id or not product.campaign.start_at <= now < product.campaign.end_at:
                     apply = False
 
             if coupon_obj.category != None:
@@ -164,10 +152,15 @@ def process_payment(order, result):
     )
 
     if result == "SUCCESS":
-        order.coupon.used_count += 1
+        if order.coupon is not None:
+            if order.coupon.used_count == order.coupon.usage_limit:
+                raise ValidationError(f"Coupon {order.coupon} has no more usage left")
+
+            order.coupon.used_count += 1
+            order.coupon.save(update_fields=["used_count"])
+
         order.status = Order.Status.CONFIRMED
         order.save(update_fields=["status"])
-        order.coupon.save(update_fields=["used_count"])
 
     return payment
 

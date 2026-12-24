@@ -16,7 +16,6 @@ from .models import (
     Product, 
     Category, 
     Campaign, 
-    CampaignProduct,
     Order,
     OrderItem,
     Coupon,
@@ -30,7 +29,6 @@ from .serializers import (
     ProductOrderItemSerializer,
     UserSerializer,
     CampaignSerializer,
-    CampaignProductSerializer,
     OrderCreateSerializer,
     OrderSerializer,
     CouponSerializer,
@@ -171,11 +169,6 @@ class CategoryViewSet(viewsets.ModelViewSet):
 class CampaignViewSet(viewsets.ModelViewSet):
     queryset = Campaign.objects.all()
     serializer_class = CampaignSerializer
-    permission_classes = [IsAdminOrReadOnly]
-
-class CampaignProductViewSet(viewsets.ModelViewSet):
-    queryset = CampaignProduct.objects.all()
-    serializer_class = CampaignProductSerializer
     permission_classes = [IsAdminOrReadOnly]
 
 class UserViewSet(viewsets.ReadOnlyModelViewSet):

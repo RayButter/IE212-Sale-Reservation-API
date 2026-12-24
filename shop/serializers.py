@@ -6,7 +6,6 @@ from .models import (
     Product,
     Category,
     Campaign,
-    CampaignProduct,
     OrderItem,
     Order,
     Coupon,
@@ -44,14 +43,25 @@ class ProductSerializer(serializers.ModelSerializer):
             "seller"
         )
 
+    def validate(self, attrs):
+        price = attrs.get("price", self.instance.price if self.instance else None)
+        campaign = attrs.get("campaign", self.instance.campaign if self.instance else None)
+        sale_price = attrs.get("sale_price", self.instance.sale_price if self.instance else None)
+
+        if campaign is None and sale_price is not None:
+            raise serializers.ValidationError("A sale price requires a campaign.")
+
+        if campaign is not None:
+            if sale_price is None or sale_price <= 0:
+                raise serializers.ValidationError("A valid sale price is required.")
+            if sale_price >= price:
+                raise serializers.ValidationError("Sale price must be lower than the normal price.")
+
+        return attrs
+
 class CampaignSerializer(serializers.ModelSerializer):
     class Meta:
         model = Campaign
-        fields = '__all__'
-
-class CampaignProductSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = CampaignProduct
         fields = '__all__'
 
 class OrderCreateSerializer(serializers.Serializer):
