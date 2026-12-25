@@ -1,4 +1,7 @@
+from copy import copy
+
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import User
 
@@ -12,6 +15,22 @@ from .models import (
     Payment,
     Review
 )
+
+class ModelConstraintsMixin:
+    """Check the model's Meta.constraints so bad input returns 400, not a database error."""
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        instance = copy(self.instance) if self.instance else self.Meta.model()
+        for name, value in attrs.items():
+            setattr(instance, name, value)
+
+        try:
+            instance.validate_constraints()
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages)
+
+        return attrs
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
@@ -34,7 +53,7 @@ class ProductOrderItemSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-class ProductSerializer(serializers.ModelSerializer):
+class ProductSerializer(ModelConstraintsMixin, serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = '__all__'
@@ -57,9 +76,9 @@ class ProductSerializer(serializers.ModelSerializer):
             if sale_price >= price:
                 raise serializers.ValidationError("Sale price must be lower than the normal price.")
 
-        return attrs
+        return super().validate(attrs)
 
-class CampaignSerializer(serializers.ModelSerializer):
+class CampaignSerializer(ModelConstraintsMixin, serializers.ModelSerializer):
     class Meta:
         model = Campaign
         fields = '__all__'
@@ -69,7 +88,8 @@ class OrderCreateSerializer(serializers.Serializer):
         product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all())
         quantity = serializers.IntegerField(min_value=1)
 
-    items = OrderItemInputSerializer(many=True)
+    items = OrderItemInputSerializer(many=True, allow_empty=False)
+    address = serializers.CharField(max_length=255)
     coupon = serializers.CharField(required=False, allow_blank=True)
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -83,7 +103,7 @@ class OrderSerializer(serializers.ModelSerializer):
         model = Order
         fields = "__all__"
 
-class CouponSerializer(serializers.ModelSerializer):
+class CouponSerializer(ModelConstraintsMixin, serializers.ModelSerializer):
     class Meta:
         model = Coupon
         fields = "__all__"  
@@ -93,7 +113,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         model = Payment
         fields = "__all__"
 
-class ReviewSerializer(serializers.ModelSerializer):
+class ReviewSerializer(ModelConstraintsMixin, serializers.ModelSerializer):
     class Meta:
         model = Review
         fields = "__all__"
@@ -119,7 +139,7 @@ class ReviewSerializer(serializers.ModelSerializer):
         if order_item.product != product:
             raise serializers.ValidationError("The product does not match the order item.")
 
-        return attrs
+        return super().validate(attrs)
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
