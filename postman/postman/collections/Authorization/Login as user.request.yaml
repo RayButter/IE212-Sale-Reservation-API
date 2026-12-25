@@ -5,9 +5,9 @@ body:
   type: json
   content: "{\r
 
-    \    \"username\": \"kh01\",\r
+    \    \"username\": \"user\",\r
 
-    \    \"password\": \"demo12345\"\r
+    \    \"password\": \"testtesttest\"\r
 
     }"
 order: 2000
